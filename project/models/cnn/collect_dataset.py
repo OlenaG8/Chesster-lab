@@ -19,9 +19,9 @@ RANKS = '12345678'
 CNN_SIZE = 64
 OFFSET = 10
 
-TARGET = 100 # target amount of pictures of each piece
-PIECE_INDEX = 0 # piece index from PIECES dict
-CURR_INDEX = 36 # the current index in the dataset
+TARGET = 20 # target amount of pictures of each piece
+PIECE_INDEX = 1 # piece index from PIECES dict
+CURR_INDEX = 8 # the current index in the dataset
 
 PIECES = [
     "black_bishop",
@@ -38,7 +38,6 @@ PIECES = [
     "white_queen",
     "white_rook",
 ]
-
 
 
 def get_dataset(dataset_path):
@@ -62,9 +61,9 @@ def save_square(img, label):
     os.makedirs(path, exist_ok=True)
 
     index = CURR_INDEX
-    if label != "empty" and index < TARGET:
-        filename = f"{path}/{index}.png"
-        cv2.imwrite(filename, img)
+    if index < TARGET:
+        filename = f"{path}/{PIECES[PIECE_INDEX]}_00{index}.png"
+        cv2.imwrite(filename, cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
 
 def crop_square(board, row, col):
     y1 = (row * CELL_SIZE) + OFFSET
@@ -125,13 +124,13 @@ if __name__ == '__main__':
             continue
 
         cv2.imshow("Board", frame)
-        corners = aruco.detect(frame)
+        corners, ids = aruco.detect(frame)
         if corners is None:
             continue
 
         board_img = warp_board(frame, corners)
         display_board = add_info_panel(board_img, PIECES[PIECE_INDEX], square, CURR_INDEX, TARGET)
-        cv2.imshow("Board", display_board)
+        cv2.imshow("Board", cv2.cvtColor(display_board, cv2.COLOR_BGR2RGB))
 
         key = cv2.waitKey(1)
         if key == ord("s"):
