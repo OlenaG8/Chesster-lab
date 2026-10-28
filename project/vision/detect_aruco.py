@@ -12,18 +12,27 @@ def get_square_size(corners, size=800, grid_divisions=8):
 
 
 class ArucoDetector:
-    def __init__(self, dict_type=cv2.aruco.DICT_4X4_250):
+    def __init__(self, dict_type=cv2.aruco.DICT_4X4_250, alpha=0.2):
         self.dictionary = cv2.aruco.getPredefinedDictionary(dict_type)
         self.parameters = cv2.aruco.DetectorParameters()
         self.detector = cv2.aruco.ArucoDetector(self.dictionary, self.parameters)
+        self.alpha = alpha
+        self.smoothed_corners = None
 
     def detect(self, frame):
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
         corners, ids, _ = self.detector.detectMarkers(gray)
 
         if ids is not None and len(ids) == 4:
-            sorted_corners = [c for _, c in sorted(zip(ids.flatten(), corners))]
-            return sorted_corners, ids
+            sorted_corners = np.array([c for _, c in sorted(zip(ids.flatten(), corners))])
+
+            if self.smoothed_corners is None:
+                self.smoothed_corners = sorted_corners
+            else:
+                self.smoothed_corners = (self.alpha * sorted_corners) + ((1 - self.alpha) * self.smoothed_corners)
+
+            return self.smoothed_corners, ids
+
         return None, None
 
     def draw_grid(self, frame, sorted_corners, size=800, grid_divisions=8):
