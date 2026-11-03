@@ -1,9 +1,17 @@
 import cv2
 import numpy as np
 
+from project.config import ARUCO_OFFSET
+from project.vision.camera_calibration.undistort import getDistortionMaps
 
-def get_square_size(corners, size=800, grid_divisions=8):
-    ideal_corners = np.array([[0, 0], [size, 0], [size, size], [0, size]], dtype="float32")
+
+def get_square_size(corners, size=800, grid_divisions=8, offset=ARUCO_OFFSET):
+    ideal_corners = np.array([
+        [-offset, -offset],
+        [size + offset, -offset],
+        [size + offset, size + offset],
+        [-offset, size + offset]
+    ], dtype="float32")
     image_corners = np.array([c[0][0] for c in corners], dtype="float32")
 
     matrix = cv2.getPerspectiveTransform(ideal_corners, image_corners)
@@ -35,8 +43,8 @@ class ArucoDetector:
 
         return None, None
 
-    def draw_grid(self, frame, sorted_corners, size=800, grid_divisions=8):
-        matrix, step = get_square_size(sorted_corners, size, grid_divisions)
+    def draw_grid(self, frame, sorted_corners, size=800, grid_divisions=8, offset=ARUCO_OFFSET):
+        matrix, step = get_square_size(sorted_corners, size, grid_divisions, offset)
 
         lines_points = []
 
@@ -61,6 +69,7 @@ class ArucoDetector:
 
 
 def run_live(cam_index=3):
+    map1, map2 = getDistortionMaps(cam_index)
     cap = cv2.VideoCapture(cam_index)
     if not cap.isOpened():
         print("Cannot open camera.")
@@ -72,7 +81,7 @@ def run_live(cam_index=3):
         ret, frame = cap.read()
         if not ret:
             break
-
+        frame = cv2.remap(frame, map1, map2, cv2.INTER_LINEAR)
         corners, ids = detector.detect(frame)
         if corners is not None:
             detector.draw_grid(frame, corners)
