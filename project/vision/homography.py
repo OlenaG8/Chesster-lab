@@ -2,15 +2,17 @@ import cv2
 import numpy as np
 from project.config import *
 
-def warp_board(frame, corners, size=BOARD_SIZE):
-    src = np.array([c[0][0] for c in corners], dtype="float32")
+def warp_board(frame, corners, size=BOARD_SIZE, offset=ARUCO_OFFSET):
+    image_corners = np.array([c[0][0] for c in corners], dtype="float32")
 
-    dst = np.array([
-        [0, 0],
-        [size, 0],
-        [size, size],
-        [0, size]
+    ideal_corners = np.array([
+        [-offset, -offset],
+        [size + offset, -offset],
+        [size + offset, size + offset],
+        [-offset, size + offset]
     ], dtype="float32")
 
-    H = cv2.getPerspectiveTransform(src, dst)
-    return cv2.warpPerspective(frame, H, (size, size))
+    matrix = cv2.getPerspectiveTransform(image_corners, ideal_corners)
+    board_img = cv2.warpPerspective(frame, matrix, (size, size))
+
+    return board_img
