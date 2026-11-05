@@ -6,13 +6,14 @@ from project.vision.detect_aruco import get_square_size
 
 
 class AugmentFrame:
-    def __init__(self, frame, corners):
-        self.frame = frame.copy()
+    def __init__(self, ema_alpha=0.3):
         self.blue_corners = None
         self.green_corners = None
-        self.corners = corners
-        self.matrix = None
-        self.square_size = None
+        self.ema_alpha = ema_alpha
+
+    def reset_ema(self):
+        self.blue_corners = None
+        self.green_corners = None
 
     def draw(self, frame, points, color):
         img_copy = frame.copy()
@@ -23,32 +24,34 @@ class AugmentFrame:
         cv2.rectangle(overlay, pt1, pt2, color, thickness=-1)
 
         alpha = 0.6
-        img_new = cv2.addWeighted(overlay, alpha, img_copy, 1 - alpha, 0)
-        return img_new
+        return cv2.addWeighted(overlay, alpha, img_copy, 1.0 - alpha, 0)
 
-    def highlight_move(self, move: chess.Move, size=800):
-        self.matrix, self.square_size = get_square_size(self.corners, size, 8)
-
-        self.frame, self.blue_corners = self.highlight_square(move.from_square, (50, 100, 255))
-        self.frame, self.green_corners = self.highlight_square(move.to_square, (50, 255, 100))
-
-        return self.frame
-
-    def highlight_square(self, square: chess.Square, color):
-        points = self.square_to_points(square)
-        transformed_points = cv2.perspectiveTransform(points, self.matrix)
-
-        img_new = self.draw(self.frame, transformed_points, color)
-        return img_new, transformed_points
-
-    def square_to_points(self, square: chess.Square):
+    def get_transformed_points(self, square: chess.Square, matrix, square_size):
         file = chess.square_file(square)
         rank = chess.square_rank(square)
 
-        x1 = file * self.square_size
-        y1 = (7 - rank) * self.square_size
+        x1 = file * square_size
+        y1 = (7 - rank) * square_size
+        x2 = x1 + square_size
+        y2 = y1 + square_size
 
-        x2 = x1 + self.square_size
-        y2 = y1 + self.square_size
+        points = np.array([[[x1, y1]], [[x2, y2]]], dtype="float32")
+        return cv2.perspectiveTransform(points, matrix)
 
-        return np.array([[[x1, y1]], [[x2, y2]]], dtype="float32")
+    def highlight_move(self, frame, move: chess.Move, corners, size=800):
+        matrix, square_size = get_square_size(corners, size, 8)
+
+        new_blue = self.get_transformed_points(move.from_square, matrix, square_size)
+        new_green = self.get_transformed_points(move.to_square, matrix, square_size)
+
+        if self.blue_corners is None:
+            self.blue_corners = new_blue
+            self.green_corners = new_green
+        else:
+            self.blue_corners = self.ema_alpha * new_blue + (1.0 - self.ema_alpha) * self.blue_corners
+            self.green_corners = self.ema_alpha * new_green + (1.0 - self.ema_alpha) * self.green_corners
+
+        frame = self.draw(frame, self.blue_corners, (50, 100, 255))
+        frame = self.draw(frame, self.green_corners, (50, 255, 100))
+
+        return frame
