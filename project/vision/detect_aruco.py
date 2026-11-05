@@ -26,20 +26,51 @@ class ArucoDetector:
         self.detector = cv2.aruco.ArucoDetector(self.dictionary, self.parameters)
         self.alpha = alpha
         self.smoothed_corners = None
+        self.last_valid_marker_dict = None
 
     def detect(self, frame):
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
         corners, ids, _ = self.detector.detectMarkers(gray)
 
-        if ids is not None and len(ids) == 4:
-            sorted_corners = np.array([c for _, c in sorted(zip(ids.flatten(), corners))])
+        if ids is not None:
+            ids_flat = ids.flatten()
 
-            if self.smoothed_corners is None:
-                self.smoothed_corners = sorted_corners
-            else:
-                self.smoothed_corners = (self.alpha * sorted_corners) + ((1 - self.alpha) * self.smoothed_corners)
+            marker_dict = {id_val: corner for id_val, corner in zip(ids_flat, corners) if id_val in [0, 1, 2, 3]}
 
-            return self.smoothed_corners, ids
+            if len(marker_dict) == 4:
+                # Save a reliable snapshot of the corners
+                self.last_valid_marker_dict = {i: marker_dict[i].copy() for i in range(4)}
+
+            elif len(marker_dict) == 3 and self.last_valid_marker_dict is not None:
+                # If one is blocked, use Affine Transform from the previous known frame
+                missing_id = [i for i in range(4) if i not in marker_dict][0]
+                present_ids = [i for i in range(4) if i != missing_id]
+
+                src_pts = np.array([self.last_valid_marker_dict[i][0][0] for i in present_ids], dtype=np.float32)
+                dst_pts = np.array([marker_dict[i][0][0] for i in present_ids], dtype=np.float32)
+
+                # Compute the Affine matrix (translates, rotates, and skews the movement)
+                M = cv2.getAffineTransform(src_pts, dst_pts)
+
+                prev_missing_corners = self.last_valid_marker_dict[missing_id].reshape(-1, 1, 2)
+                curr_missing_corners = cv2.transform(prev_missing_corners, M).reshape(1, 4, 2)
+
+                marker_dict[missing_id] = curr_missing_corners
+
+                self.last_valid_marker_dict[missing_id] = curr_missing_corners
+                for i in present_ids:
+                    self.last_valid_marker_dict[i] = marker_dict[i].copy()
+
+            # Proceed only if we now have all 4 markers (detected or estimated)
+            if len(marker_dict) == 4:
+                sorted_corners = np.array([marker_dict[i] for i in range(4)])
+
+                if self.smoothed_corners is None:
+                    self.smoothed_corners = sorted_corners
+                else:
+                    self.smoothed_corners = (self.alpha * sorted_corners) + ((1.0 - self.alpha) * self.smoothed_corners)
+
+                return self.smoothed_corners, np.array([[0], [1], [2], [3]], dtype=np.int32)
 
         return None, None
 
@@ -47,7 +78,6 @@ class ArucoDetector:
         matrix, step = get_square_size(sorted_corners, size, grid_divisions, offset)
 
         lines_points = []
-
         for i in range(grid_divisions + 1):
             lines_points.extend([[[i * step, 0]], [[i * step, size]]])
             lines_points.extend([[[0, i * step]], [[size, i * step]]])
