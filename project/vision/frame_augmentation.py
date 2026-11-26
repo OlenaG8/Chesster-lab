@@ -16,15 +16,11 @@ class AugmentFrame:
         self.green_corners = None
 
     def draw(self, frame, points, color):
-        img_copy = frame.copy()
-        overlay = img_copy.copy()
-
-        pt1 = tuple(points[0][0].astype(int))
-        pt2 = tuple(points[1][0].astype(int))
-        cv2.rectangle(overlay, pt1, pt2, color, thickness=-1)
-
-        alpha = 0.6
-        return cv2.addWeighted(overlay, alpha, img_copy, 1.0 - alpha, 0)
+        overlay = frame.copy()
+        polygon = np.round(points).astype(np.int32)
+        cv2.fillConvexPoly(overlay, polygon, color)
+        alpha = 0.4
+        return cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0)
 
     def get_transformed_points(self, square: chess.Square, matrix, square_size):
         file = chess.square_file(square)
@@ -32,10 +28,17 @@ class AugmentFrame:
 
         x1 = file * square_size
         y1 = (7 - rank) * square_size
+
         x2 = x1 + square_size
         y2 = y1 + square_size
 
-        points = np.array([[[x1, y1]], [[x2, y2]]], dtype="float32")
+        points = np.array([
+            [[x1, y1]],
+            [[x2, y1]],
+            [[x2, y2]],
+            [[x1, y2]]
+        ], dtype=np.float32)
+
         return cv2.perspectiveTransform(points, matrix)
 
     def highlight_move(self, frame, move: chess.Move, corners, size=800):
