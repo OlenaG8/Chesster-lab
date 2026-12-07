@@ -98,8 +98,9 @@ def main():
     cached_corners = None
     frames_since_detection = 0
 
-    map1, map2 = getDistortionMaps(CAM_INDEX)
-    camera = Camera(CAM_INDEX, map1, map2)
+    map1, map2 = getDistortionMaps(4)
+    camera = Camera(8, map1, map2)
+    #camera = Camera(10)
     aruco = ArucoDetector()
     cnn = ChessCNNClassifier(CNN_MODEL_PATH)
     chess_board = BoardState()
@@ -115,12 +116,15 @@ def main():
             if frame is None:
                 continue
 
-            cv2.imwrite(f"debug_main.jpg", cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            #cv2.imwrite(f"debug_main.jpg", cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
             if cv2.waitKey(1) & 0xFF == ord('q'):
                 break
 
             corners, ids = aruco.detect(frame)
+
+            cv2.imshow("Preview", cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
             if corners is not None and len(corners) >= 4:
                 cached_corners = corners
                 frames_since_detection = 0
@@ -182,7 +186,6 @@ def main():
 
                     '''
                     print("[INFO] Waiting for a robot to make a move.")
-            
                     robot.move(move)
                     '''
                     time.sleep(4)
